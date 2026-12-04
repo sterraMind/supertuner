@@ -23,7 +23,7 @@
 
 | 资产 | 位置 | 状态 |
 |---|---|---|
-| H3 训练环境 + 41.5GB 权重（**主力**） | `product:/mnt/vdb/fizgig/`（venv 在 `repo/venv/`，torch 2.15.0+cu134） | 已实测跑通视频 LoRA；GPU 空闲 442MiB、磁盘余 55GB；de-distill 训练适配器 v3 ×2 就位且 Fizgig 默认强制 ON（`kind=fixed`，CLI 无开关）；直连 hf-mirror |
+| H3 训练环境 + 41.5GB 权重（**主力**） | `product:/mnt/vdb/fizgig/`（venv 在 `repo/venv/`，torch 2.15.0+cu134） | 已实测跑通视频 LoRA；de-distill 训练适配器 v3 ×2 就位且 Fizgig 默认强制 ON（`kind=fixed`，CLI 无开关）；直连 hf-mirror。资源以开工前快照为准，2026-12-04 16:19 记录见 `docs/experiments/resource-snapshots.md`：GPU 空闲 498 MiB，/mnt/vdb 仅剩 7.0G，暂不能启动新训练 |
 | H3 视频 LoRA 产物 | `product:/mnt/vdb/fizgig/outputs/sunset-v1*.safetensors`，本机 `out/h3-sunset/` | **首跑已交付**：Pexels sunset 9 段×73 帧、18 步 11.85s/step、峰值 11.7GB、nf4+swap40 自动规划、rank32；独立渲染 24fps/24 帧 mp4 已出；结论 docs/research/14；sneaker-v1/v2 是 T=1 图像 LoRA 仅健康检查 |
 | VBench 评测环境（**已在 product 恢复，2026-12-01**） | `product:/mnt/vdb/vbench_env/`（Python 3.11.13 + torch 2.3.1+cu121 + vbench 0.1.5），权重 `/mnt/vdb/vbench_weights/` | 原 dev4090 WSL 环境随 Ubuntu-24.04 发行版 unregister 失效。2026-12-01 按用户批准在 product 原生 Ubuntu 重装，6/6 维已对 M6/F1/F2/F3 四格各 13 条出分；结果在 docs/experiments/stage2-matrix-results.md。踩坑与 API 用法见 docs/research/17，脚本 .tmp-run/vbench_run_v8.py（product 副本 /mnt/vdb/vbench_run_v8.py） |
 | SuperTuner v0.2 控制面 | 本仓库 engine/packages | engine 230 / server 52 / web 68 全绿；LLM 线可用，视频线只有编译预览。阶段2 结果待同步（timeline engine-sync） |
