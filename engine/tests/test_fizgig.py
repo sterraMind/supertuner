@@ -174,3 +174,56 @@ def test_run_refuses_local_execution(tmp_path):
     backend.run(spec, plan, ctx, emit)  # must not raise
     rc = backend.run_step(spec, plan.execution.steps[0], ctx, emit)
     assert rc == 1
+
+
+def test_validated_124_frames_800x448_compiles_clean(tmp_path):
+    """The geometry that actually trained on 24 GB must raise no geometry issue."""
+    ctx = _make_ctx(tmp_path)
+    spec = _h3_spec(width=800, height=448, frames=124)
+    plan = compile_spec(spec, ctx)
+    codes = {issue.code for issue in plan.execution.issues}
+    assert "E_H3_FRAMES_GRID" not in codes
+    assert "W_H3_DURATION_EXPERIMENTAL" not in codes
+    assert "W_H3_RESOLUTION_ABOVE_MEASURED" not in codes
+
+
+def test_short_duration_warns_that_backends_disagree(tmp_path):
+    """73 frames trains in Fizgig but musubi refuses it: the spec must say so."""
+    ctx = _make_ctx(tmp_path)
+    spec = _h3_spec(width=800, height=448, frames=73)
+    plan = compile_spec(spec, ctx)
+    issue = next(
+        i for i in plan.execution.issues if i.code == "W_H3_DURATION_EXPERIMENTAL"
+    )
+    assert issue.severity == "warning"
+    assert "ValueError" in issue.message
+    assert "5" in issue.message
+
+
+def test_non_grid_frame_count_is_an_error(tmp_path):
+    """A frame count off the 17n+5 grid cannot be encoded by the H3 VAE clock."""
+    ctx = _make_ctx(tmp_path)
+    spec = _h3_spec(width=800, height=448, frames=100)
+    plan = compile_spec(spec, ctx)
+    errors = [i for i in plan.execution.issues if i.severity == "error"]
+    assert any(i.code == "E_H3_FRAMES_GRID" for i in errors)
+
+
+def test_resolution_above_measured_ceiling_warns_about_silent_downgrade(tmp_path):
+    """1376x768 x 124 OOMs and Fizgig silently caches latents at 800x448 instead."""
+    ctx = _make_ctx(tmp_path)
+    spec = _h3_spec(width=1376, height=768, frames=124)
+    plan = compile_spec(spec, ctx)
+    issue = next(
+        i for i in plan.execution.issues if i.code == "W_H3_RESOLUTION_ABOVE_MEASURED"
+    )
+    assert "800x448" in issue.message
+    assert "1376x768" in issue.message
+
+
+def test_compiler_refuses_to_plan_geometry_errors(tmp_path):
+    """The compile report must be non-feasible when geometry is invalid."""
+    ctx = _make_ctx(tmp_path)
+    spec = _h3_spec(width=800, height=448, frames=100)
+    plan = compile_spec(spec, ctx)
+    assert plan.feasible is False

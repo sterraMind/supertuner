@@ -86,6 +86,20 @@ def _known_families() -> str:
     return ", ".join(sorted([*LLM_FAMILIES, *VIDEO_FAMILIES]))
 
 
+#: Families whose weight licence binds how the run may happen and what the
+#: artefacts may be used for. The compiler refuses to plan them without an
+#: explicit acceptance, so every consumer (CLI, server, UI) inherits the gate.
+_LICENCE_TERMS: dict[str, str] = {
+    "minimax-h3": (
+        "MiniMax H3 Community License：商用免费；年收入超过 2000 万美元需书面授权；"
+        "排除 EU/UK/美国/韩国；产物与衍生模型归使用者，但权重与产出不得用于训练非 H3 系模型"
+    ),
+}
+
+#: Public alias of the gated families, for the UI and the server.
+LICENCE_GATED_FAMILIES: tuple[str, ...] = tuple(_LICENCE_TERMS)
+
+
 def validate_spec(spec: RunSpec, ctx: Context) -> list[Issue]:
     """Architecture-level checks that do not need a backend.
 
@@ -215,7 +229,53 @@ def validate_spec(spec: RunSpec, ctx: Context) -> list[Issue]:
             )
         )
 
+    issues.extend(_licence_issues(cfg, spec))
+
     return issues
+
+
+def _licence_issues(cfg: RunConfig, spec: RunSpec) -> list[Issue]:
+    """Licence gate for weight families whose distribution terms are binding.
+
+    ``docs/research/02-feasibility.md`` and the MiniMax H3 community licence set
+    the terms: free commercial use, written authorization above 20M USD annual
+    revenue, four excluded jurisdictions, and no use of the weights or their
+    outputs to train non-H3 models. The server enforced this alone until now, so
+    a plan produced by the CLI or another caller carried no record of acceptance.
+    Moving the gate here keeps the compiler the single place that decides whether
+    a run may exist (compiler.py module docstring).
+    """
+    if cfg.family not in _LICENCE_TERMS:
+        return []
+    ack = spec.licence_ack
+    if ack is None:
+        return [
+            issue(
+                "error",
+                "E_LICENCE_ACK_REQUIRED",
+                cfg.family + " 权重与产物受许可约束，未记录许可确认，不得编译训练计划",
+                hint=_LICENCE_TERMS[cfg.family],
+                field="licence_ack",
+            )
+        ]
+    problems: list[str] = []
+    if ack.family != cfg.family:
+        problems.append("licence_ack.family 与 config.family 不一致")
+    if not ack.license_id.strip():
+        problems.append("licence_ack.license_id 为空")
+    if not ack.accepted_at.strip():
+        problems.append("licence_ack.accepted_at 为空")
+    if not problems:
+        return []
+    return [
+        issue(
+            "error",
+            "E_LICENCE_ACK_REQUIRED",
+            cfg.family + " 许可确认不完整：" + "；".join(problems),
+            hint=_LICENCE_TERMS[cfg.family],
+            field="licence_ack",
+        )
+    ]
 
 
 def _dataset_kind_mismatch(cfg: RunConfig, spec: RunSpec) -> Issue | None:

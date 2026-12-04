@@ -12,12 +12,17 @@ import pytest
 
 from supertuner_engine.backends import musubi as musubi_backend
 from supertuner_engine.backends import native_llm
-from supertuner_engine.compiler import compile_spec, validate_spec
+from supertuner_engine.compiler import (
+    LICENCE_GATED_FAMILIES,
+    compile_spec,
+    validate_spec,
+)
 from supertuner_engine.config import Context, EngineConfig
 from supertuner_engine.schema import (
     Adapter,
     DatasetKind,
     DatasetSpec,
+    LicenceAck,
     Optimizer,
     OutputSpec,
     Precision,
@@ -77,14 +82,48 @@ def _llm_spec(**config_kw) -> RunSpec:
 
 
 def _video_spec(**config_kw) -> RunSpec:
-    config_kw.setdefault("family", "wan2.1-t2v-1.3b")
+    family = config_kw.setdefault("family", "wan2.1-t2v-1.3b")
     config_kw.setdefault("name", "wan-lora")
     config_kw.setdefault("stage", Stage.SFT)
+    # Keep the helper explicit about licence acceptance: a permitted family
+    # gets a recorded acknowledgement unless the test asks for None.
+    ack_request = config_kw.pop("licence_ack", "default")
+    want_ack = ack_request is True or (
+        ack_request == "default" and family in LICENCE_GATED_FAMILIES
+    )
+    ack = (
+        LicenceAck(
+            family=family,
+            license_id="MiniMax H3 Community License",
+            version="1",
+            accepted_at="2026-12-04T00:00:00Z",
+        )
+        if want_ack
+        else None
+    )
     return RunSpec(
         config=RunConfig(**config_kw),
         dataset=DatasetSpec(path="clips", kind=DatasetKind.VIDEO, format="directory"),
         output=OutputSpec(dir="out"),
+        licence_ack=ack,
     )
+
+
+def test_h3_plan_without_licence_ack_is_refused(tmp_path):
+    """The compiler, not just the server, owns the H3 licence gate."""
+    spec = _video_spec(family="minimax-h3", licence_ack=None)
+    plan = compile_spec(spec, _ctx(tmp_path))
+    assert plan.feasible is False
+    assert "E_LICENCE_ACK_REQUIRED" in _errors(plan)
+    # Transport detail: the gate must not throw away the rest of the report.
+    assert plan.execution.backend == "musubi"
+
+
+def test_h3_plan_with_licence_ack_compiles(tmp_path):
+    """A recorded acceptance lets the same spec through to the memory planner."""
+    spec = _video_spec(family="minimax-h3", licence_ack=True)
+    plan = compile_spec(spec, _ctx(tmp_path))
+    assert "E_LICENCE_ACK_REQUIRED" not in _errors(plan)
 
 
 @pytest.fixture(autouse=True)

@@ -42,6 +42,7 @@ from ..schema import (
     Issue,
     PlanStep,
     PluginManifest,
+    RunConfig,
     RunSpec,
     Stage,
 )
@@ -61,6 +62,20 @@ _ROLE_FILES: dict[str, str] = {
     "training_adapter": "minimax_h3_training_adapter_v3.safetensors",
     "speed_lora": "minimax_h3_turbo_v4_step600.safetensors",
 }
+
+# Measured on ``ssh product`` (RTX 4090 24 GB), see
+# ``docs/experiments/stage2-matrix-results.md``: 124 frames at 800x448 trains
+# (11.7 GB peak, 11.85 s/step) while the same 124 frames at 1376x768 OOMs on step 0
+# (22,704 tokens after patch 1x2x2). The spec compiler must reject or flag these
+# values instead of handing the trainer a run it cannot execute.
+_MEASURED_WIDTH = 800
+_MEASURED_HEIGHT = 448
+_MEASURED_PIXEL_CEILING = _MEASURED_WIDTH * _MEASURED_HEIGHT
+_H3_FRAMES_PER_SECOND = 24
+_H3_RELEASED_MIN_SECONDS = 5.0
+_H3_RELEASED_MAX_SECONDS = 15.0
+_H3_FRAMES_GRID_STEP = 17
+_H3_FRAMES_GRID_OFFSET = 5
 
 
 def fizgig_root(ctx: Context) -> Path | None:
@@ -82,6 +97,69 @@ def _python(ctx: Context) -> str:
     """Python that owns the Fizgig install (env override, else ``python``)."""
     del ctx
     return os.environ.get("SUPERTUNER_FIZGIG_PYTHON", "python")
+
+
+def _geometry_issues(cfg: RunConfig) -> list[Issue]:
+    """Flag frame/resolution combinations the 24 GB campaign already tested.
+
+    Two failures motivate this. First, a frame count outside the 17n+5 grid makes
+    the VAE latent clock unmatched and the trainer rejects the clip. Second, both
+    shipped trainers enforce the released 5-15 s duration (musubi raises
+    ``ValueError``), yet Fizgig accepts short clips, so a short spec silently
+    diverges between backends. Finally the resolution ceiling is measured, not
+    guessed, and Fizgig drops the latent cache resolution without telling the
+    user, so the spec must state the measured bound.
+    """
+    out: list[Issue] = []
+    frames = cfg.frames
+    width = cfg.width or 0
+    height = cfg.height or 0
+
+    if frames is not None and (frames - _H3_FRAMES_GRID_OFFSET) % _H3_FRAMES_GRID_STEP != 0:
+        out.append(
+            Issue(
+                severity="error",
+                code="E_H3_FRAMES_GRID",
+                message=(
+                    f"H3 数据契约要求帧数落在 17n+5 网格（5/22/39/56/73/90/107/124…），得到 {frames}"
+                ),
+                field="config.frames",
+                hint="帧数取网格上的值；VAE latent 时钟为 (1,4,4,4,4)，73 帧对应 22 个 latent 帧",
+            )
+        )
+
+    if frames is not None:
+        seconds = frames / _H3_FRAMES_PER_SECOND
+        if seconds < _H3_RELEASED_MIN_SECONDS or seconds > _H3_RELEASED_MAX_SECONDS:
+            out.append(
+                Issue(
+                    severity="warning",
+                    code="W_H3_DURATION_EXPERIMENTAL",
+                    message=(
+                        f"{frames} 帧 = {seconds:.2f} 秒，落在 H3 发布的 5–15 秒范围外；"
+                        "Fizgig 可以训练（实测 73 帧 3.04 秒跑通），musubi 会在启动时抛 ValueError 拒绝运行"
+                    ),
+                    field="config.frames",
+                    hint="124 帧（5.17 秒）是已验证的合规档；用短时长训练需自行确认目标训练器接受",
+                )
+            )
+
+    if width * height > _MEASURED_PIXEL_CEILING:
+        out.append(
+            Issue(
+                severity="warning",
+                code="W_H3_RESOLUTION_ABOVE_MEASURED",
+                message=(
+                    f"{width}x{height} = {width * height / 1e6:.2f}MP，高于 4090 24GB 已验证的 "
+                    f"{_MEASURED_WIDTH}x{_MEASURED_HEIGHT} = {_MEASURED_PIXEL_CEILING / 1e6:.2f}MP；"
+                    "Fizgig 在显存不足时会把 latent 缓存降到 800x448，训练实际按低分辨率进行而规格仍写着高分辨率"
+                ),
+                field="config.width",
+                hint="24GB 上 124 帧已验证分辨率是 800x448；更高分辨率请先在 48GB 以上实测",
+            )
+        )
+
+    return out
 
 
 class FizgigBackend:
@@ -167,6 +245,8 @@ class FizgigBackend:
                     field="config.stage",
                 )
             )
+
+        issues.extend(_geometry_issues(cfg))
 
         models = _models_dir(ctx)
         roles = {name: models / rel for name, rel in _ROLE_FILES.items()}
