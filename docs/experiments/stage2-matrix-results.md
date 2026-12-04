@@ -310,3 +310,43 @@ F3 渲染+CLIP 完成：13 条 mp4（12 帧/24fps，768×1376）；CLIP best_is_
 - 命令：`python blind_shuffle.py --clips-root /mnt/vdb/fizgig/eval/clips --prompts /mnt/vdb/fizgig/eval/video_eval_h3_v1.json --out /mnt/vdb/fizgig/eval/blind_final --base /mnt/vdb/fizgig/eval/clips/BASE/manifest.json --cells M6 F1 F2 F3 --seed 20261201`。
 - 结果：R1=52 对（13 prompt × 4 格，BASE vs LoRA）、R2=13 prompt（四格混排）、R3=2 prompt（域内 sunset）。映射表 /mnt/vdb/fizgig/eval/blind_final/blind_map.json（打分前不得泄露）。
 - 旧盲评材料 /mnt/vdb/fizgig/eval/blind/（Nov30，M1–M6）保留作对照。
+
+## 质量维度观测：四个客观代理指标（2026-12-04 12:55，CPU 实测）
+
+VBench 6 维环境已失效，先用四个可复现的客观指标在 9 个格之间做相对比较。
+脚本 `docs/development/eval/video_quality_proxy.py`（CPU-only，OpenCV，每格 13 条渲染片段全部测量）：
+
+| 指标 | 含义 | 方向 |
+|---|---|---|
+| flicker | 相邻帧亮度平均绝对差 / 平均亮度 | 越小越稳定 |
+| motion | 相邻帧 RGB 平均绝对差 | 仅用于归一化 |
+| sharpness | 采样帧拉普拉斯方差均值 | 越大越锐 |
+| saturation | 采样帧 HSV 饱和度均值 | 越高色彩越浓 |
+| flicker/motion | 归一化时间一致性 | 越小越稳定 |
+
+flicker 受运动量影响很大，所以跨格比较必须看归一化后的 flicker/motion。
+所有格的渲染分辨率相同（768×1376、24 帧、24fps），sharpness 与 saturation 可直接比较。
+
+| 格 | 帧×段 | flicker | motion | sharpness | saturation | flicker/motion |
+|---|---|---|---|---|---|---|
+| M1 | 73×3 | 0.0872 | 5.02 | 84.6 | 112.4 | 0.0174 |
+| M2 | 73×9 | 0.1090 | 7.72 | 174.4 | 97.0 | 0.0141 |
+| M3 | 73×30 | 0.0658 | 9.62 | 186.8 | 90.2 | 0.0068 |
+| M4 | 124×3 | 0.1163 | 6.65 | 97.7 | 105.7 | 0.0175 |
+| M5 | 124×9 | 0.1195 | 8.33 | 196.1 | 122.8 | 0.0143 |
+| M6 | 124×30 | 0.0983 | 8.53 | 64.6 | 128.7 | 0.0115 |
+| F1 | clean-end 8 + TREAD ON | 0.1265 | 10.74 | 178.1 | 106.4 | 0.0118 |
+| F2 | clean-end 60 + TREAD ON | 0.0882 | 8.97 | 185.1 | 98.3 | 0.0098 |
+| F3 | clean-end 60 + TREAD OFF | 0.0732 | 8.65 | 141.8 | 86.2 | 0.0085 |
+
+结论三条：
+
+**一、数据段数对质量有效，对提示词遵循度无效。** 73 帧行从 3 段加到 30 段，归一化时间一致性从 0.0174 单调改善到 0.0068，sharpness 从 84.6 升到 186.8；124 帧行同样从 0.0175 改善到 0.0115。同一批格的 CLIP 遵循度却几乎不动（M1 0.3246 / M2 0.3240 / M3 0.3219）。所以在约 200 步预算下，数据量买到的是画面稳定性与清晰度，不是提示词遵循度。
+
+**二、TREAD 与 clean-end 是一对真实的取舍。** F2 与 F3 只差 TREAD 开关：TREAD 开时归一化时间一致性 0.0098，关时 0.0085（关更稳定），但 CLIP 遵循度 TREAD 开更高（F2 0.3257 对 F3 0.3246）。F1 与 F2 只差 clean-end 占比：8 比 60 的归一化时间一致性 0.0118 对 0.0098，clean-end 60 更好，与 CLIP 上两者几乎无差异一致。结论是这两个旋钮都在「更贴提示词」与「更稳」之间取舍，幅度都在 0.001–0.002 量级。
+
+**三、124 帧行 sharpness 不稳定。** M5 达到 196.1 的最高值，M6 反而掉到 64.6 的最低值，同帧数的三格之间差了 3 倍，说明 sharpness 对数据量的响应不是单调的，单独拿 sharpness 判定质量会误导。
+
+局限说明：这四个指标都是画面统计量，不能判断内容正确性，也不能替代人工盲评。
+下一步是把同一套指标套到 musubi 对照格的产物上，形成训练器之间的质量对照。
+
