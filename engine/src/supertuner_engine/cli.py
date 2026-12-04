@@ -308,6 +308,51 @@ def matrix(
         raise typer.Exit(EXIT_FAILED)
 
 
+@app.command("video-reward")
+def video_reward_cmd(
+    vbench: Annotated[Path, typer.Option("--vbench", help="VBench summary or stage2-results.json")],
+    clip: Annotated[Path | None, typer.Option("--clip", help="CLIP scores JSON")] = None,
+    cell: Annotated[str | None, typer.Option("--cell", help="Cell id inside a multi-cell report")] = None,
+    weights: Annotated[str | None, typer.Option("--weights", help="Reward weights as a JSON object")] = None,
+    motion_target: Annotated[float | None, typer.Option("--motion-target", help="Target dynamic_degree value")] = None,
+    motion_band: Annotated[float, typer.Option("--motion-band", help="Allowed band around the motion target")] = 0.1,
+    out: Annotated[Path | None, typer.Option("--out", help="Write the report to this JSON file")] = None,
+    events_stdout: Annotated[bool, typer.Option("--events-stdout/--no-events-stdout", help="Emit an eval_report event")] = False,
+    run_id: Annotated[str | None, typer.Option("--run-id", help="Run id for the emitted event")] = None,
+    as_json: JsonOption = False,
+) -> None:
+    """Compute an offline reward from evaluation artefacts (no GPU)."""
+    try:
+        from .backends.video_reward import (
+            VideoRewardInputError,
+            build_video_reward_report,
+            collect_reward_inputs,
+            parse_weights,
+            write_video_reward_report,
+        )
+
+        collected = collect_reward_inputs(
+            vbench_path=vbench,
+            clip_path=clip,
+            cell=cell,
+        )
+        report = build_video_reward_report(
+            inputs=collected["inputs"],
+            cell=cell,
+            raw=collected["raw"],
+            weights=parse_weights(weights),
+            motion_target=motion_target,
+            motion_band=motion_band,
+        )
+    except VideoRewardInputError as exc:
+        _fail(str(exc), code=EXIT_INFEASIBLE)
+    if out is not None:
+        write_video_reward_report(out, report)
+    if events_stdout:
+        Emitter(sys.stdout, run_id or "video-reward").eval_report(report)
+    _echo_json(report, as_json=as_json)
+
+
 def main() -> None:
     app()
 
