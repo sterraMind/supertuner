@@ -430,3 +430,18 @@ Paths come from `SUPERTUNER_FIZGIG_ROOT`, `SUPERTUNER_H3_MODELS_DIR` and `SUPERT
 | clean-end 8 vs 60, TREAD on vs off | differences 0.0001 and 0.0010, inside noise | stage 2 F1-F3 |
 
 The planner must not present the third and fourth rows as quality levers; the experiments do not support that reading.
+
+### 17.6 Compile-time gates derived from the measurements
+
+The H3 gates now live in the compiler, not only in the HTTP server. A CLI compile and a server compile see the same rules.
+
+| Gate | Severity | Reason |
+|---|---|---|
+| frames not on the `17n + 5` grid | error `E_H3_FRAMES_GRID` | H3 latent clock is `(1,4,4,4,4)`; 73 frames map to 22 latent frames |
+| duration outside 5-15 seconds | warning `W_H3_DURATION_EXPERIMENTAL` | Fizgig runs 73 frames, musubi refuses it |
+| width x height above 358400 | warning `W_H3_RESOLUTION_ABOVE_MEASURED` | Fizgig silently caches latents at 800x448 while the spec keeps a larger resolution |
+| missing or incomplete `licence_ack` for `minimax-h3` | error `E_LICENCE_ACK_REQUIRED` | the compiler is the single place deciding whether a run exists; CLI must record acceptance too |
+
+The geometry constants are `_MEASURED_WIDTH`, `_MEASURED_HEIGHT`, `_MEASURED_PIXEL_CEILING`, `_H3_FRAMES_PER_SECOND`, `_H3_RELEASED_MIN_SECONDS`, `_H3_RELEASED_MAX_SECONDS`, `_H3_FRAMES_GRID_STEP` and `_H3_FRAMES_GRID_OFFSET` in `engine/src/supertuner_engine/backends/fizgig.py`. Licence terms are `_LICENCE_TERMS` in `engine/src/supertuner_engine/compiler.py`.
+
+These are compile-time checks. They do not start a GPU job and do not change the remote Fizgig or musubi commands.
