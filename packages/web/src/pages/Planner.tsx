@@ -472,6 +472,11 @@ export function Planner() {
                 step={16}
                 onChange={(height) => dispatch({ type: "patchConfig", patch: { height } })}
                 disabled={!isVideo}
+                hint={
+                  needsLicence && config.width * config.height > 358400
+                    ? "Fizgig measured H3 at 800x448 on a 24GB card. Latent caching may silently drop to that size."
+                    : undefined
+                }
               />
               <NumberField
                 label="Frames"
@@ -480,7 +485,13 @@ export function Planner() {
                 max={1024}
                 onChange={(frames) => dispatch({ type: "patchConfig", patch: { frames } })}
                 disabled={!isVideo}
-                hint={isVideo ? undefined : "Only video families sample frames."}
+                hint={
+                  needsLicence
+                    ? `H3 runs at 24 fps: ${(config.frames / 24).toFixed(2)} s. Use 17n+5 frames (5, 22, 39, 56, 73, 90, 107, 124).`
+                    : isVideo
+                      ? undefined
+                      : "Only video families sample frames."
+                }
               />
               <NumberField
                 label="Sequence length"
