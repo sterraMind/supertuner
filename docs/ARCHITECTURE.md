@@ -384,3 +384,49 @@ the v0.1 planner/compile/execute contract is unchanged.
 - **External-declaration alignment (T5)**: `musubi_tasks.json` firmware pins
   `_TASK_BY_FAMILY` to upstream; recipe/README/plan status render from one
   source (`verified`/`compile_only`/`unverified`).
+## 17. v0.3 video backend: Fizgig (2026-12-04)
+
+### 17.1 Why a second video backend
+
+`MusubiBackend` compiles musubi-tuner command lines. It cannot express the Fizgig training options that the stage 2 experiments actually used: the planner-chosen block swap (`--blocks_to_swap -1`), the mandatory de-distillation adapter, and TREAD token routing. `FizgigBackend` exists so the control plane can describe the configuration that was measured on real hardware instead of a configuration that was only plausible on paper.
+
+### 17.2 Shape
+
+| Field | Value | Reason |
+|---|---|---|
+| id | `fizgig` | selected only by an explicit `backend: "fizgig"` |
+| priority | 80 | below musubi's 90, so auto-selection still prefers musubi |
+| enabled | false | keeps the existing default backend selection unchanged |
+| capabilities | `train.video.lora` | same capability as musubi for H3 |
+| families | `minimax-h3` | Fizgig's H3 path is the only one measured |
+
+`Registry.backend(id)` looks up by id and does not consult `enabled` (`engine/src/supertuner_engine/plugins.py:147-151`), while auto-selection skips backends with `enabled=False` (`:196-198`). That combination makes the backend reachable on request without changing the default path.
+
+### 17.3 Steps produced by `compile()`
+
+`prepare` (write the dataset TOML), `cache-text` (Qwen3-VL-32B text encoder), `cache-latents` (video VAE), `train`, `preview`. The train argv carries the flags that were verified on hardware:
+
+| Flag | Value | Why it is not optional |
+|---|---|---|
+| `--blocks_to_swap` | `-1` | a hand-written `0` leaves the int8 base fully resident and fails at step 0 |
+| `--training_adapter` | fixed by the family | H3 checkpoints are CFG-distilled; without de-distillation the LoRA washes out |
+| `--family_option` | `H3_TREAD=1` | token routing; measured as a small positive on prompt adherence |
+| `--precision` | `auto` | lets the planner choose int8 or nf4 from free VRAM |
+
+Paths come from `SUPERTUNER_FIZGIG_ROOT`, `SUPERTUNER_H3_MODELS_DIR` and `SUPERTUNER_FIZGIG_PYTHON`. There are no hard-coded paths.
+
+### 17.4 What this backend deliberately does not do
+
+`run` and `run_step` refuse local execution and emit an error event. H3 training runs on the remote GPU host; the control plane compiles and inspects the plan, and the remote host executes it. Pretending otherwise would produce a plan that looks executable and is not.
+
+### 17.5 Measured facts the planner model should respect
+
+| Fact | Value | Source |
+|---|---|---|
+| 73 frames, ~200 steps, rank 32 | 12.2 s/step, peak 11.7 GB | stage 2 M1-M3 |
+| 124 frames, ~200 steps, rank 32 | 23.1 s/step, peak 16.3 GB | stage 2 M4-M6 |
+| step cost scales with latent length | 23.1 / 12.2 = 1.89 vs 42 / 22 = 1.91 | stage 2 speed table |
+| data volume at fixed step budget | no measurable effect on CLIP adherence (range 0.0027) | stage 2 M1-M3 |
+| clean-end 8 vs 60, TREAD on vs off | differences 0.0001 and 0.0010, inside noise | stage 2 F1-F3 |
+
+The planner must not present the third and fourth rows as quality levers; the experiments do not support that reading.
