@@ -88,3 +88,13 @@ ative_llm 在 SFT/DPO/GRPO 路径记录 step 与 eval 曲线，训练结束写 o
 - **6 技术维全部跑通**：3 个 768×512×125 帧测试视频，结果落 `~/vbench-eval/smoke/out/smoke_final_eval_results.json`。聚合分 subject_consistency 0.996 / background_consistency 0.997 / motion_smoothness 0.967 / dynamic_degree 0.0（静态视频预期）/ aesthetic_quality 0.227 / imaging_quality 0.302。之前「6 维 blocked」判断在走代理后已被推翻，`docs/research/09-vbench-feasibility.md` 已追加实测更正。
 - 五个踩坑与解法（详见 `docs/development/eval/dev4090/README.md`）：① Python 3.12 无 cu121 轮子 + tokenizers 要 Rust → 3.11；② pypi.org 超时 → 清华镜像；③ VBench 写死 `unzip -d` 而 WSL 无 unzip 且 sudo 要密码 → `~/.local/bin/unzip` 包装器调 Windows 侧 7z（本机 `C:\Program Files\7-Zip\7z.exe`，wslpath 转路径），已固化脚本；④ `clip` 要 pkg_resources → 装 setuptools<81；⑤ aesthetic 权重旧 URL 只给 4KB 错误页（上游 issue #187）→ 改 raw.githubusercontent.com；MUSIQ 权重中断留坏文件 → 重下完整 108,610,983 字节。
 - 复用脚本固化在 `docs/development/eval/dev4090/`：`install-unzip.sh`、`smoke-vbench.sh`、`README.md`。运行要点：ssh 保持前台（`ServerAliveInterval=30`），脚本放 `~/vbench-eval/` 持久路径（/tmp 跨会话丢、后台进程随 ssh 断被杀）；`VBench.evaluate()` 返回 None，结果写文件，接入 evaluator 时读 json 而非返回值。
+
+## MiniMax H3 消费卡视频训练（2026-12-04，实测与同步）
+
+- 主力训练机改为 `ssh product`（RTX 4090 24GB，`/mnt/vdb/fizgig/` 有 Fizgig 环境和 41.5GB H3 权重，`repo/venv/` 为 Python 3.12 + torch 2.15.0+cu134）。`kpai-cui-api-1` 的 GPU 被 ninfer 占用，按用户要求不杀进程；`dev4090` 的 Ubuntu-24.04 发行版已删除，原 VBench 环境不存在，当前评估先用 CLIPScore + 人工盲评。
+- 首个 H3 视频 LoRA 已跑通：Pexels sunset 9 段 × 73 帧，18 步，11.85 秒每步，峰值 11.7GB，自动规划器选 nf4 + 40 块换出；独立渲染出 24fps、24 帧 mp4。手写 `--blocks_to_swap 0` 会在第 0 步显存不足，`--blocks_to_swap -1` 才能使用自动规划。73 帧对应 22 个 latent 帧，来自 H3 时间压缩 (1,4,4,4,4)。过程和复现命令见 `docs/research/14-h3-video-lora-first-run.md`。
+- full 单变量矩阵完成 9 次训练：73/124 帧 × 3/9/30 段各 200 步，加上 clean-end 8/60 与 TREAD 开关三格。CLIP 提示词遵循度在 0.3219–0.3278 之间，四个变量的影响都小于 0.006；人工盲评素材已生成 78 对，但历史评分文件的 choice 列为空，尚未得到有效盲评结论。质量代理指标见 `out/h3-matrix/quality_proxy.json`，结论见 `docs/experiments/stage2-matrix-results.md`。
+- 同条件速度对照：musubi 0.3.6 与 Fizgig 都降到 800×448、124 帧、约 200 步。已记录第 6–30 步中位数：musubi 38.34 秒每步、峰值 19.2GB；Fizgig M6 23.29 秒每步、峰值 16.3GB。两边去蒸馏方式和量化方式不同，对照结论要带这些限制。完整 200 步日志仍在等待收集。
+- 控制平面同步已落地：`engine/src/supertuner_engine/backends/fizgig.py` 是显式启用的 H3 编译后端，路径走 `SUPERTUNER_FIZGIG_ROOT`、`SUPERTUNER_H3_MODELS_DIR`、`SUPERTUNER_FIZGIG_PYTHON`；Fizgig 后端校验 H3 帧数 17n+5、5–15 秒时长警告、800×448 实测分辨率上限。编译器新增 `LICENCE_GATED_FAMILIES` 与许可确认校验，CLI compile 也不能跳过 H3 许可记录。Web Planner 显示实测帧数和分辨率提示。
+- 版本治理：HEAD 之后按原子提交整理了项目章程、调研、评审、开发计划、实验结果、Fizgig 后端、编译门禁与 Web 提示；临时目录 `.serena/`、`.gitnexus/`、`.tmp_preview/`、`data/`、`out/` 和实验产物已进 `.gitignore`。经验记录在 `docs/development/08-lessons-learned.md`，文档索引在 `docs/README.md`。
+- 已知事实更正：上面「dev4090 VBench 评估环境实测通过」是历史状态，当前该 WSL 发行版已删除，环境不可用；需要评测时必须在 product 或新 WSL 重装。
