@@ -48,3 +48,65 @@ GPU 在 11:48 空闲（498 MiB / 24564 MiB，利用率 0%），ninfer 推理服�
 3. 124 帧缓存已就位，无需重跑。
 4. 监控脚本 /mnt/vdb/musubi_speed_runner.sh 每 5 秒采样显存，训练结束自动把单步耗时与峰值写入 /mnt/vdb/musubi_speed_result.txt。
 
+
+## 第一次尝试失败：124 帧 1376×768 第 0 步显存不足（2026-12-04 12:00）
+
+musubi 载入 ConvRot INT8 基座耗时 11 分 24 秒（932 个权重键，CPU 反量化），随后在**第 0 步**报显存不足：
+
+```
+File "/mnt/vdb/musubi-tuner/src/musubi_tuner/networks/lora.py", line 193, in forward
+    return self._match_org_dtype(org_forwarded + lx * self.multiplier * scale, org_forwarded)
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.07 GiB.
+GPU 0 has a total capacity of 23.52 GiB of which 1.98 GiB is free.
+Including non-PyTorch memory, this process has 21.04 GiB memory in use.
+```
+
+定位到三条同时成立的原因：
+
+1. **分辨率**：1376×768、124 帧经 patch(1,2,2) 切分后得到 22,704 个 token，MLP 的 fc1 输出（gate 与 values 各 14336 维）单层就要 2.07 GiB。
+2. **LoRA 与基座精度不同**：musubi 的 H3 训练器把 LoRA 权重放在 fp32、基座放在 bf16，前向里 `org_forwarded + lx * ...` 相加时按 fp32 提升（lora.py:145-154 的 `_match_org_dtype` 注释明确写着「fp32 LoRA on a bf16 base」）。这一提升让激活显存翻倍，而这是设计行为，不是配置错误。
+3. **musubi 不会自动降分辨率**：Fizgig 在 4090 上编码 1376×768 时显存不够，会自动把缓存降到 800×448；musubi 直接报错退出。
+
+换块数已经到 48（50 层的上限，至少要留 2 层常驻），没有继续增加的空间；帧数降到 73 会被 H3 已发布时长范围拒绝（3.04 秒 < 5 秒）。
+
+## 处理：把 musubi 也降到 800×448（2026-12-04 12:20）
+
+Fizgig 的 M4–M6 三格实际训练分辨率就是 800×448（缓存期显存不足自动降档），所以把 musubi 也降到同一分辨率既能解决显存不足，也让两边的像素量真正对齐。
+
+- 新建 /mnt/vdb/h3_sunset_800x448.toml（resolution = [800, 448]，其余与 1376×768 版一致）。
+- 新建缓存目录 /mnt/vdb/musubi_cache/sunset_30_f124_800x448，30 个文本缓存文件 `*_mmh3_te.safetensors` 与分辨率无关，直接复用，只重跑 latent 缓存。
+- 预估 token 数从 22,704 降到 7,700（约 1/2.95），fc1 单层激活从 2.07 GiB 降到约 0.7 GiB。
+
+
+## 第二次尝试：800×448 重跑（2026-12-04 12:26 起）
+
+缓存重建完成：29 个 latent（源目录 30 段，musubi 枚举时跳过 1 段）耗时 6 分 42 秒、约 13.3 秒每段，CACHE_RC=0。文本缓存 30 个文件直接复用（与分辨率无关）。
+
+训练命令与第一次相同，只换了数据集配置指向 800×448 缓存，并加 `--video_only`（缓存里没有真实音轨，音频损失恒为 0，musubi 建议显式声明以免混淆）。
+
+已知条件差异（最终写结论时必须列出）：
+- 数据段数：musubi 枚举到 29 段，Fizgig M6 是 30 段。
+- 去蒸馏：musubi 用 guidance loss（每步多一次前向），Fizgig 用内置训练适配器。
+- 量化：musubi 用 ConvRot INT8 基座 + 48 块换出，Fizgig 用 nf4 + 40 块。
+- 分辨率：本次已对齐到 800×448。
+
+
+## 800×448 训练已进入步进（2026-12-04 12:36 观测，未完成）
+
+- 权重加载完成，LoRA 网络建立（rank 32 / alpha 32），无显存不足。
+- 显存占用稳定在 19,243 MiB（峰值同值），GPU 利用率 75–100%。
+- 单步耗时：第 1 步 51.88 秒（含预热），第 4 步 42.99 秒，第 5 步 40.69 秒，第 6 步 40.25 秒，已趋于稳定，约 40 秒每步。
+- 200 步预计约 2 小时 13 分（进度条剩余时间估计 2:10:08）。
+
+与 Fizgig 同分辨率同帧数对比（Fizgig M6：124 帧、30 段、210 步、800×448、23.29 秒每步、峰值 16.3 GB）：
+
+| 项 | SuperTuner（Fizgig 后端） | musubi-tuner |
+|---|---|---|
+| 单步耗时 | 23.29 秒 | 约 40.3 秒 |
+| 峰值显存 | 16.3 GB | 19.2 GB |
+| 比值 | 1.00 | 1.73 倍慢、1.18 倍显存 |
+
+差距的主要来源是去蒸馏方式不同：musubi 用 guidance loss，每个训练步要多做一次前向计算；Fizgig 用内置的 v3 训练适配器，不增加前向次数。量化路径也不同（musubi 是 ConvRot INT8 基座 + 48 块换出，Fizgig 是 nf4 + 40 块换出），这部分对速度与显存都有影响，本次无法单独分离。
+
+上述数字在训练结束后需用第 6–30 步的中位数复核，并以 /mnt/vdb/musubi_speed_result2.txt 的自动汇总为准。
+
