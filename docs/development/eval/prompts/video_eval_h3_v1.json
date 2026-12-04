@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "video_eval_h3_v1",
+  "description": "H3 契约版冻结评测 prompt 集（阶段 2 full 矩阵）。相对 video_eval_v1 改动：帧数 125→73（17×4+5），分辨率改 768×1376 竖屏（Pexels sunset 训练集同规格）；新增 2 条域内 sunset prompt 用于测 LoRA 概念召回，其余 12 条为域外通用 prompt 用于测基础能力保持。所有条目同 seed=42、同采样配置（turbo v4 EMA/8 步/强度1.0/CFG1.0/Euler/simple）成对生成。",
+  "seed": 42,
+  "fps": 24,
+  "frames": 73,
+  "resolution": {
+    "width": 768,
+    "height": 1376
+  },
+  "sampling_frozen": {
+    "turbo_lora": "v4 EMA",
+    "steps": 6,
+    "lora_strength": 0.75,
+    "cfg": 1.0,
+    "sampler": "Euler",
+    "schedule": "simple",
+    "note": "采样配置全局冻结，否则 CLIP/VBench 分数变化无法归因于训练质量"
+  },
+  "dimensions_technical": [
+    "subject_consistency",
+    "background_consistency",
+    "motion_smoothness",
+    "dynamic_degree",
+    "aesthetic_quality",
+    "imaging_quality"
+  ],
+  "metric_note": "VBench 6 维全是质量维（无一直接测提示词遵循度）；遵循度主指标=CLIPScore（docs/development/eval/clip_prompt_adherence.py），辅以关键词召回与人工同种子 scale0vs1 A/B。域内 sunset 条目测概念召回，域外条目测基础能力保持。",
+  "prompt_adherence_rubric": [
+    "1. 每条条目用冻结采样配置生成，同 seed。",
+    "2. CLIPScore：均匀采 4 帧取图像 embedding 均值，与该条 prompt 文本 embedding 算 cosine。",
+    "3. 关键词召回：expected_attributes 逐条 0/1（人工或 MLLM），报告 adherence rate。",
+    "4. 人工盲评：同 prompt 同 seed 下 base(scale=0) vs lora(scale=1) 成对，左右随机。",
+    "5. VBench 6 维技术质量并行跑（dev4090），与 CLIPScore 一起作为回归证据。"
+  ],
+  "prompts": [
+    {
+      "id": "in_domain_sunset_01",
+      "category": "prompt_adherence_in_domain",
+      "prompt": "A golden sunset over calm water, warm orange light on the horizon, gentle camera drift, cinematic",
+      "expected_attributes": ["sunset", "calm water", "warm orange light", "horizon", "gentle camera drift"],
+      "dimension_hint": "dynamic_degree"
+    },
+    {
+      "id": "in_domain_sunset_02",
+      "category": "prompt_adherence_in_domain",
+      "prompt": "Sunset seen through an airplane window, pink and purple sky above the clouds, slow pan",
+      "expected_attributes": ["sunset", "airplane window", "pink purple sky", "clouds", "slow pan"],
+      "dimension_hint": "subject_consistency"
+    },
+    {
+      "id": "subject_identity_01",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A young woman with short black hair wearing a red wool coat walks through a snowy park toward the camera.",
+      "expected_attributes": ["woman", "short black hair", "red wool coat", "snowy park", "walking toward camera"],
+      "dimension_hint": "subject_consistency"
+    },
+    {
+      "id": "subject_identity_02",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A bald man in a navy suit sits at a wooden desk and signs a document with a fountain pen.",
+      "expected_attributes": ["bald man", "navy suit", "wooden desk", "signing document", "fountain pen"],
+      "dimension_hint": "subject_consistency"
+    },
+    {
+      "id": "background_scene_01",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A slow pan across a cobblestone alley in an old European town at dusk, street lamps just turning on.",
+      "expected_attributes": ["cobblestone alley", "European town", "dusk", "street lamps on", "slow pan"],
+      "dimension_hint": "background_consistency"
+    },
+    {
+      "id": "background_scene_02",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "Inside a bright modern kitchen with white cabinets, a window shows a green garden outside.",
+      "expected_attributes": ["bright kitchen", "white cabinets", "window", "green garden"],
+      "dimension_hint": "background_consistency"
+    },
+    {
+      "id": "motion_camera_01",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A red sports car drives along a coastal road, camera follows from behind in a smooth tracking shot.",
+      "expected_attributes": ["red sports car", "coastal road", "tracking shot from behind", "smooth motion"],
+      "dimension_hint": "motion_smoothness"
+    },
+    {
+      "id": "motion_camera_02",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A golden retriever runs across a grassy field, camera follows alongside in slow motion.",
+      "expected_attributes": ["golden retriever", "grassy field", "running", "camera tracks alongside"],
+      "dimension_hint": "motion_smoothness"
+    },
+    {
+      "id": "action_dynamic_01",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A surfer rides a large wave, crouching low and carving the board through the water.",
+      "expected_attributes": ["surfer", "large wave", "crouching", "carving"],
+      "dimension_hint": "dynamic_degree"
+    },
+    {
+      "id": "action_dynamic_02",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "Fireworks explode in the night sky above a city skyline, colorful bursts in sequence.",
+      "expected_attributes": ["fireworks", "night sky", "city skyline", "colorful", "sequential bursts"],
+      "dimension_hint": "dynamic_degree"
+    },
+    {
+      "id": "style_aesthetic_01",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A hand-painted watercolor animation of a small village on a hillside, soft pastel colors, gentle wind.",
+      "expected_attributes": ["watercolor animation", "village on hillside", "pastel colors", "gentle wind"],
+      "dimension_hint": "aesthetic_quality"
+    },
+    {
+      "id": "style_aesthetic_02",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A cinematic close-up of a cup of black coffee on a marble counter, shallow depth of field, warm morning light.",
+      "expected_attributes": ["close-up", "cup of black coffee", "marble counter", "shallow depth of field", "warm morning light"],
+      "dimension_hint": "imaging_quality"
+    },
+    {
+      "id": "product_static_04",
+      "category": "prompt_adherence_out_of_domain",
+      "prompt": "A silver wristwatch rotates slowly on a black pedestal, studio lighting, clean dark background.",
+      "expected_attributes": ["silver wristwatch", "rotating slowly", "black pedestal", "studio lighting", "clean dark background"],
+      "dimension_hint": "imaging_quality"
+    }
+  ]
+}
