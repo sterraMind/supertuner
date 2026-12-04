@@ -1,0 +1,133 @@
+{
+  "generated": "2026-12-01",
+  "machine": "product RTX4090 24GB",
+  "note": "数据来自 docs/experiments/stage2-matrix-results.md。M1–M5 的 clip 取六格汇总表；M6/F1/F2/F3 取定稿轮汇总表（M6 在该表为 0.3277，六格汇总表为 0.3278）。VBench 六维只对 M6/F1/F2/F3 出分，其余格为 null。speed.musubi 为同卡同数据跨训练器对照，尚未跑完，留待补录。所有格使用 24fps、768×1376、seed42，de-distill 训练适配器常开，blocks_to_swap=-1。",
+  "vbench_dimensions": [
+    "subject_consistency",
+    "background_consistency",
+    "motion_smoothness",
+    "dynamic_degree",
+    "aesthetic_quality",
+    "imaging_quality"
+  ],
+  "cells": [
+    {
+      "id": "M1",
+      "frames": 73,
+      "segments": 3,
+      "steps": 201,
+      "family_options": { "lownoise_pct": null, "TREAD": null },
+      "clip": { "mean_self_cosine": 0.3246, "best_is_self": "13/13" },
+      "vbench": null,
+      "speed": { "s_per_step": 12.24, "vram_peak_gb": 11.7, "musubi": null }
+    },
+    {
+      "id": "M2",
+      "frames": 73,
+      "segments": 9,
+      "steps": 207,
+      "family_options": { "lownoise_pct": null, "TREAD": null },
+      "clip": { "mean_self_cosine": 0.3240, "best_is_self": "13/13" },
+      "vbench": null,
+      "speed": { "s_per_step": 12.21, "vram_peak_gb": 11.7, "musubi": null }
+    },
+    {
+      "id": "M3",
+      "frames": 73,
+      "segments": 30,
+      "steps": 210,
+      "family_options": { "lownoise_pct": null, "TREAD": null },
+      "clip": { "mean_self_cosine": 0.3219, "best_is_self": "13/13" },
+      "vbench": null,
+      "speed": { "s_per_step": 12.29, "vram_peak_gb": 11.8, "musubi": null }
+    },
+    {
+      "id": "M4",
+      "frames": 124,
+      "segments": 3,
+      "steps": 201,
+      "family_options": { "lownoise_pct": null, "TREAD": null },
+      "clip": { "mean_self_cosine": 0.3243, "best_is_self": "13/13" },
+      "vbench": null,
+      "speed": { "s_per_step": 23.12, "vram_peak_gb": 16.3, "musubi": null }
+    },
+    {
+      "id": "M5",
+      "frames": 124,
+      "segments": 9,
+      "steps": 207,
+      "family_options": { "lownoise_pct": null, "TREAD": null },
+      "clip": { "mean_self_cosine": 0.3231, "best_is_self": "13/13" },
+      "vbench": null,
+      "speed": { "s_per_step": 23.12, "vram_peak_gb": 16.3, "musubi": null }
+    },
+    {
+      "id": "M6",
+      "frames": 124,
+      "segments": 30,
+      "steps": 210,
+      "family_options": { "lownoise_pct": 60, "TREAD": "ON" },
+      "clip": { "mean_self_cosine": 0.3277, "best_is_self": "13/13" },
+      "vbench": {
+        "subject_consistency": 0.9681,
+        "background_consistency": 0.9818,
+        "motion_smoothness": 0.9836,
+        "dynamic_degree": 0.9231,
+        "aesthetic_quality": 0.6321,
+        "imaging_quality": 67.0143
+      },
+      "speed": { "s_per_step": 23.29, "vram_peak_gb": 16.3, "musubi": null }
+    },
+    {
+      "id": "F1",
+      "frames": 124,
+      "segments": 30,
+      "steps": 210,
+      "family_options": { "lownoise_pct": 8, "TREAD": "ON" },
+      "clip": { "mean_self_cosine": 0.3256, "best_is_self": "13/13" },
+      "vbench": {
+        "subject_consistency": 0.9654,
+        "background_consistency": 0.9819,
+        "motion_smoothness": 0.9799,
+        "dynamic_degree": 1.0000,
+        "aesthetic_quality": 0.6286,
+        "imaging_quality": 70.15
+      },
+      "speed": { "s_per_step": 22.98, "vram_peak_gb": 16.4, "musubi": null }
+    },
+    {
+      "id": "F2",
+      "frames": 124,
+      "segments": 30,
+      "steps": 210,
+      "family_options": { "lownoise_pct": 60, "TREAD": "ON" },
+      "clip": { "mean_self_cosine": 0.3257, "best_is_self": "13/13" },
+      "vbench": {
+        "subject_consistency": 0.9669,
+        "background_consistency": 0.9795,
+        "motion_smoothness": 0.9798,
+        "dynamic_degree": 0.8462,
+        "aesthetic_quality": 0.6133,
+        "imaging_quality": 69.6368
+      },
+      "speed": { "s_per_step": 23.02, "vram_peak_gb": 16.4, "musubi": null }
+    },
+    {
+      "id": "F3",
+      "frames": 124,
+      "segments": 30,
+      "steps": 210,
+      "family_options": { "lownoise_pct": 8, "TREAD": "OFF" },
+      "clip": { "mean_self_cosine": 0.3246, "best_is_self": "13/13" },
+      "vbench": {
+        "subject_consistency": 0.9695,
+        "background_consistency": 0.9813,
+        "motion_smoothness": 0.9876,
+        "dynamic_degree": 0.8462,
+        "aesthetic_quality": 0.6238,
+        "imaging_quality": 68.9341
+      },
+      "speed": { "s_per_step": 23.08, "vram_peak_gb": 16.3, "musubi": null }
+    }
+  ]
+}
