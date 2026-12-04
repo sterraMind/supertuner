@@ -27,7 +27,7 @@ musubi-tuner 与 Fizgig 均在同一台 product RTX 4090 24GB、同为 124 帧�
 - 量化与换块：Fizgig 由自动规划选 nf4 + 换出 40 块；musubi 用 ConvRot INT8 基座 + 换出 48 块 + h2d_only。
 - 数据段数：Fizgig M6 是 30 段，musubi 枚举到 29 段。
 - avr_loss 数值来自两套训练器的不同日志口径，只记录不用于质量比较。
-- 采样与质量对照尚未完成：下一步用冻结 prompt 集对两个 LoRA 产物渲染视频，再跑 video_quality_proxy.py，同分辨率同帧数比较。
+- 采样与质量对照已于 2026-12-04 完成，结果和限制条件见 docs/experiments/stage2-quality-compare.md。
 
 ## 复现命令与证据文件
 
