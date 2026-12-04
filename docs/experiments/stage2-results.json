@@ -1,7 +1,7 @@
 {
   "generated": "2026-12-01",
   "machine": "product RTX4090 24GB",
-  "note": "数据来自 docs/experiments/stage2-matrix-results.md。M1–M5 的 clip 取六格汇总表；M6/F1/F2/F3 取定稿轮汇总表（M6 在该表为 0.3277，六格汇总表为 0.3278）。VBench 六维只对 M6/F1/F2/F3 出分，其余格为 null。speed.musubi 为同卡同数据跨训练器对照，尚未跑完，留待补录。所有格使用 24fps、768×1376、seed42，de-distill 训练适配器常开，blocks_to_swap=-1。",
+  "note": "数据来自 docs/experiments/stage2-matrix-results.md。M1–M5 的 clip 取六格汇总表；M6/F1/F2/F3 取定稿轮汇总表（M6 在该表为 0.3277，六格汇总表为 0.3278）。VBench 六维只对 M6/F1/F2/F3 出分，其余格为 null。speed.musubi 为同卡同数据跨训练器对照，2026-12-04 已跑完并写入 cross_trainer；质量代理对照见 cross_trainer.quality_proxy。所有格使用 24fps、768×1376、seed42，de-distill 训练适配器常开，blocks_to_swap=-1。",
   "vbench_dimensions": [
     "subject_consistency",
     "background_consistency",
@@ -76,7 +76,16 @@
         "aesthetic_quality": 0.6321,
         "imaging_quality": 67.0143
       },
-      "speed": { "s_per_step": 23.29, "vram_peak_gb": 16.3, "musubi": null }
+      "speed": {
+        "s_per_step": 23.29,
+        "vram_peak_gb": 16.3,
+        "musubi": {
+          "s_per_step_first_30": 39.56,
+          "s_per_step_stable_31_200": 33.96,
+          "s_per_step_full": 34.10,
+          "vram_peak_mib": 19733
+        }
+      }
     },
     {
       "id": "F1",
@@ -129,5 +138,42 @@
       },
       "speed": { "s_per_step": 23.08, "vram_peak_gb": 16.3, "musubi": null }
     }
-  ]
+  ],
+  "cross_trainer": {
+    "speed": {
+      "cell": "M6",
+      "machine": "product RTX4090 24GB",
+      "resolution": [800, 448],
+      "frames": 124,
+      "segments": { "fizgig": 30, "musubi": 29 },
+      "steps": { "fizgig": 210, "musubi": 200 },
+      "fizgig_s_per_step": 23.29,
+      "fizgig_vram_peak_gb": 16.3,
+      "musubi_s_per_step_first_30": 39.56,
+      "musubi_s_per_step_stable_31_200": 33.96,
+      "musubi_s_per_step_full": 34.10,
+      "musubi_vram_peak_mib": 19733,
+      "ratio_first_30": 1.70,
+      "ratio_stable_31_200": 1.46,
+      "source": "docs/experiments/stage3-speed-compare.md",
+      "limits": [
+        "musubi 用 guidance loss 每步多做一次前向计算，Fizgig 用 v3 训练适配器，去蒸馏方式不同",
+        "musubi 用 ConvRot INT8 与 48 块换出，Fizgig 用 NF4 与 40 块换出",
+        "musubi 缓存枚举跳过 1 段，实际 29 段对 Fizgig 30 段"
+      ]
+    },
+    "quality_proxy": {
+      "source": "docs/experiments/stage2-quality-compare.md",
+      "prompt_count": 13,
+      "video_fps": 24,
+      "frames": { "fizgig": 12, "musubi": 22 },
+      "medians": {
+        "M4": { "flicker": 0.1163, "sharpness": 97.7, "saturation": 105.7, "motion": 6.65 },
+        "M5": { "flicker": 0.1195, "sharpness": 196.1, "saturation": 122.8, "motion": 8.33 },
+        "M6": { "flicker": 0.0983, "sharpness": 64.6, "saturation": 128.7, "motion": 8.53 },
+        "MUSUBI": { "flicker": 0.0163, "sharpness": 22.7, "saturation": 112.7, "motion": 1.53 }
+      },
+      "conclusion": "musubi 的 flicker 和 motion 数值显著低于 Fizgig 三格，同时 sharpness 也显著更低。较低的 flicker 数值不能单独解释为时间稳定性更好，因为画面更软时相邻帧差异也会变小。两边帧数和采样路径不同，倍数只描述方向。"
+    }
+  }
 }
