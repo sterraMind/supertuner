@@ -21,6 +21,7 @@ __pycache__/
 .supertuner-runs/
 .hf_home/
 pytest-of-*/
+engine/pytest-of-*/
 runs/
 artifacts/
 checkpoints/
@@ -30,6 +31,21 @@ logs/
 .drafts/
 .tmp-run/
 .research/*.tmp
+
+# --- local tooling state (never committed) ---
+.serena/
+.gitnexus/
+.tmp_preview/
+data/
+torchinductor_*/
+
+# --- experiment outputs: large binaries; conclusions live in docs/experiments ---
+out/
+experiments/**/*.pt
+experiments/**/*.safetensors
+experiments/**/*.png
+experiments/**/*.jpg
+experiments/**/*.pyc
 
 # --- local env ---
 .env
