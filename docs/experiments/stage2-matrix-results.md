@@ -139,7 +139,7 @@
 
 第二，**显存同样随帧数上升**：73 帧峰值 11.7–11.8 GB，124 帧 16.3 GB。24 GB 卡上 124 帧仍有余量（余约 8 GB），但若开更大分辨率或 batch 会更快逼近上限。
 
-**关于"速度超过其他训练器"这一主张，目前还不能成立**：现有数据只是本训练器在单卡上的绝对速度，缺少在同一张卡、同一份数据、同一步数下与 musubi / ai-toolkit 等其他训练器的同条件对比。要支撑这个主张需要额外做一次同条件对照实验（安装对方训练器、跑同一段 sunset 数据、记单步耗时与峰值显存），这需要 GPU 空闲窗口且安装成本较高，尚未纳入当前矩阵。在没有该对照之前，速度维只能给出本训练器的实测数字，不能声称更快。
+**跨训练器对照已完成**：2026-12-04 在 product 同一张 4090、同一批 sunset 数据、同为 800×448 分辨率下，Fizgig M6 与 musubi-tuner 0.3.6 各跑约 200 步。Fizgig 为 23.29 秒每步、峰值 16.3 GB；musubi 取第 31–200 步稳定段中位数 33.96 秒每步、峰值 19,733 MiB，稳定段耗时比为 1.46。两边去蒸馏方式和量化方式不同，限制条件见 `docs/experiments/stage3-speed-compare.md`。
 
 ## 盲评素材准备（2026-11-29 17:07）
 
@@ -194,12 +194,12 @@ base（LoRA 缩放 0）对照渲染完成：13 条全部 24fps/24 帧，manifest
 
 - 六格 CLIP 对比已完成：数据量与帧数两维在约 200 步预算下对提示词遵循度几乎无影响，见上节。
 - 盲评三轮素材已备齐，可按 docs/development/eval/blind-eval-protocol.md 的阈值人工打分。
-- 下一轮待办：第三维 clean-end 60vs8、TREAD ONvsOFF 定稿轮 A/B（来自 docs/research/15 的 Top-10 建议）。
-- M5、M6 的单步耗时与峰值显存待从训练日志补齐。
+- 第三维 clean-end 60vs8、TREAD ONvsOFF 的定稿轮已完成，结论见后文「第三维 A/B 定稿轮汇总与结论」。
+- M5、M6 的单步耗时与峰值显存已从训练日志补齐，见「六格 CLIP 汇总」和机器可读结果文件。
 
 ## 已知阻塞与口径修正（2026-11-29）
 
-- **VBench 环境已失效**：dev4090 的 Ubuntu-24.04 WSL 发行版此前因 C 盘满/ext4 只读被 `unregister`，VBench 环境 `~/vbench-eval/` 在其内一并删除。当前 dev4090 只剩 `ninfer`(Stopped)、`podman-machine-default`(Running)。AGENTS.md 资产表「VBench 6 维跑通」条目已过期。矩阵的质量维暂以 CLIPScore + 人工盲评为主；若要恢复 VBench 6 维，需在 product 或新 WSL 发行版重装（vbench 0.1.5 + 6 维权重，见 docs/research/09 踩坑记录）。
+- **VBench 环境历史与现状**：dev4090 的 Ubuntu-24.04 WSL 发行版此前因 C 盘满与只读文件系统被 `unregister`，原 `~/vbench-eval/` 环境随之失效。2026-12-01 已在 product 原生 Ubuntu 重装 `vbench 0.1.5`，四格 52 条视频的 6/6 维分数见后文「VBench 6 维评测」段。旧环境踩坑记录保留在 `docs/research/09-vbench-feasibility.md`。
 - **CLIP 评测口径修正**：主指标为 `self_cosine`（视频与其生成 prompt 的 cosine）与 `best_is_self`（是否最匹配自己的 prompt），而非 best_cosine（检索指标）。M1 已按新口径重算。
 - **盲评协议**：docs/development/eval/blind-eval-protocol.md（三轮：遵循度 A/B、格间质量排序、域内概念召回），模板 blind_score_template.csv。
 
@@ -348,7 +348,7 @@ flicker 受运动量影响很大，所以跨格比较必须看归一化后的 fl
 **三、124 帧行 sharpness 不稳定。** M5 达到 196.1 的最高值，M6 反而掉到 64.6 的最低值，同帧数的三格之间差了 3 倍，说明 sharpness 对数据量的响应不是单调的，单独拿 sharpness 判定质量会误导。
 
 局限说明：这四个指标都是画面统计量，不能判断内容正确性，也不能替代人工盲评。
-下一步是把同一套指标套到 musubi 对照格的产物上，形成训练器之间的质量对照。
+同一套指标已套到 musubi 对照格，结果见 `docs/experiments/stage2-quality-compare.md`。
 
 ## 控制平面同步
 
