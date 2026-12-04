@@ -265,10 +265,11 @@ def _mismatch(plugin: Any, capability: str, family: str) -> str:
 
 def builtin_backends() -> list[Any]:
     """Instantiate the built-in backends. Imported lazily to avoid import cycles."""
+    from .backends.fizgig import FizgigBackend
     from .backends.musubi import MusubiBackend
     from .backends.native_llm import NativeLLMBackend
 
-    return [NativeLLMBackend(), MusubiBackend()]
+    return [NativeLLMBackend(), MusubiBackend(), FizgigBackend()]
 
 
 def load_registry(
